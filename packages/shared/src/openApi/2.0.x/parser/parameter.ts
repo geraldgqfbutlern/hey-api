@@ -2,10 +2,16 @@ import type { OpenAPIV2 } from '@hey-api/spec-types';
 
 import type { Context } from '../../../ir/context';
 import type { IR } from '../../../ir/types';
+import { mergeParametersObjects } from '../../shared/utils/parameter';
 import { paginationField } from './pagination';
 import { parseExtensions, schemaToIrSchema } from './schema';
 
 type Parameter = Exclude<OpenAPIV2.ParameterObject, { in: 'body' }>;
+
+interface OperationParameters {
+  parameters: IR.ParametersObject | undefined;
+  requestBody: Array<OpenAPIV2.ParameterObject>;
+}
 
 /**
  * Returns default parameter `explode` based on value of `collectionFormat`.
@@ -37,22 +43,22 @@ function defaultStyle(_in: Parameter['in']): Required<IR.ParameterObject>['style
   }
 }
 
+/**
+ * Splits a parameter array into IR parameters and request body parameters.
+ * Body and formData parameters are returned separately instead of being
+ * converted, they describe the request body instead of a parameter location.
+ */
 export function parametersArrayToObject({
   context,
-  operation,
   parameters,
 }: {
   context: Context;
-  operation: OpenAPIV2.OperationObject;
   parameters?: ReadonlyArray<OpenAPIV2.ParameterObject | OpenAPIV2.ReferenceObject>;
-}): IR.ParametersObject | undefined {
-  if (!parameters || !Object.keys(parameters).length) {
-    return;
-  }
-
+}): OperationParameters {
   const parametersObject: IR.ParametersObject = {};
+  const requestBody: Array<OpenAPIV2.ParameterObject> = [];
 
-  for (const parameterOrReference of parameters) {
+  for (const parameterOrReference of parameters ?? []) {
     const parameter =
       '$ref' in parameterOrReference
         ? context.dereference<OpenAPIV2.ParameterObject>(parameterOrReference)
@@ -60,14 +66,7 @@ export function parametersArrayToObject({
 
     // push request body parameters into a separate field
     if (parameter.in === 'body' || parameter.in === 'formData') {
-      // @ts-expect-error
-      if (!operation.requestBody) {
-        // @ts-expect-error
-        operation.requestBody = [];
-      }
-
-      // @ts-expect-error
-      operation.requestBody.push(parameter);
+      requestBody.push(parameter);
       continue;
     }
 
@@ -83,7 +82,88 @@ export function parametersArrayToObject({
     });
   }
 
-  return parametersObject;
+  return {
+    parameters: Object.keys(parametersObject).length ? parametersObject : undefined,
+    requestBody,
+  };
+}
+
+/**
+ * Returns the key identifying a request body parameter. Parameters sharing
+ * a key override each other.
+ */
+function requestBodyParameterKey(parameter: OpenAPIV2.ParameterObject): string {
+  // there can be one body parameter at most, its name is documentation only
+  return parameter.in === 'body' ? parameter.in : `${parameter.in}:${parameter.name}`;
+}
+
+/**
+ * Merges path-level and operation-level request body parameters.
+ *
+ * An operation-level parameter overrides a path-level parameter sharing the
+ * same name and location, but never removes the others. An operation-level
+ * body parameter overrides any path-level body parameter regardless of its
+ * name. Body and formData parameters cannot be combined, so operation-level
+ * parameters of one kind supersede path-level parameters of the other kind.
+ */
+export function mergeRequestBodyParameters({
+  operation,
+  path,
+}: {
+  operation: ReadonlyArray<OpenAPIV2.ParameterObject>;
+  path: ReadonlyArray<OpenAPIV2.ParameterObject>;
+}): Array<OpenAPIV2.ParameterObject> {
+  const operationHasBody = operation.some((parameter) => parameter.in === 'body');
+  const operationHasFormData = operation.some((parameter) => parameter.in === 'formData');
+  const merged = new Map<string, OpenAPIV2.ParameterObject>();
+
+  for (const parameter of path) {
+    if (parameter.in === 'body' && (operationHasBody || operationHasFormData)) {
+      continue;
+    }
+
+    if (parameter.in === 'formData' && operationHasBody) {
+      continue;
+    }
+
+    merged.set(requestBodyParameterKey(parameter), parameter);
+  }
+
+  for (const parameter of operation) {
+    merged.set(requestBodyParameterKey(parameter), parameter);
+  }
+
+  return Array.from(merged.values());
+}
+
+/**
+ * Returns the parameters of an operation, i.e. its own parameters merged
+ * with the parameters inherited from the path item.
+ */
+export function mergeOperationParameters({
+  context,
+  operation,
+  pathParameters,
+}: {
+  context: Context;
+  operation: OpenAPIV2.OperationObject;
+  pathParameters: OperationParameters;
+}): OperationParameters {
+  const operationParameters = parametersArrayToObject({
+    context,
+    parameters: operation.parameters,
+  });
+
+  return {
+    parameters: mergeParametersObjects({
+      source: operationParameters.parameters,
+      target: pathParameters.parameters,
+    }),
+    requestBody: mergeRequestBodyParameters({
+      operation: operationParameters.requestBody,
+      path: pathParameters.requestBody,
+    }),
+  };
 }
 
 function parameterToIrParameter({

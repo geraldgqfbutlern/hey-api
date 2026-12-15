@@ -10,13 +10,12 @@ import {
   hasFilters,
 } from '../../../openApi/shared/utils/filter';
 import { buildGraph } from '../../../openApi/shared/utils/graph';
-import { mergeParametersObjects } from '../../../openApi/shared/utils/parameter';
 import { computeAmbiguousSecurityKeys } from '../../../openApi/shared/utils/security';
 import { handleValidatorResult } from '../../../openApi/shared/utils/validator';
 import { pathToJsonPointer } from '../../../utils/ref';
 import { filterSpec } from './filter';
 import { parsePathOperation } from './operation';
-import { parametersArrayToObject } from './parameter';
+import { mergeOperationParameters, parametersArrayToObject } from './parameter';
 import { parseSchema } from './schema';
 import { parseServers } from './server';
 import { validateOpenApiSpec } from './validate';
@@ -94,16 +93,16 @@ export function parseV2_0_X(context: Context<OpenAPIV2.Document>): void {
       responses: {},
       security: context.spec.security,
     };
+    const pathParameters = parametersArrayToObject({
+      context,
+      parameters: finalPathItem.parameters,
+    });
     const operationArgs: Omit<Parameters<typeof parsePathOperation>[0], 'method'> = {
       ambiguousSecurityKeys,
       context,
       operation: {
         ...commonOperation,
-        parameters: parametersArrayToObject({
-          context,
-          operation: commonOperation,
-          parameters: finalPathItem.parameters,
-        }),
+        parameters: pathParameters.parameters,
       },
       path: path as PathKeys,
       securitySchemesMap,
@@ -111,13 +110,10 @@ export function parseV2_0_X(context: Context<OpenAPIV2.Document>): void {
     };
 
     if (finalPathItem.delete) {
-      const parameters = mergeParametersObjects({
-        source: parametersArrayToObject({
-          context,
-          operation: finalPathItem.delete,
-          parameters: finalPathItem.delete.parameters,
-        }),
-        target: operationArgs.operation.parameters,
+      const { parameters, requestBody } = mergeOperationParameters({
+        context,
+        operation: finalPathItem.delete,
+        pathParameters,
       });
       parsePathOperation({
         ...operationArgs,
@@ -126,18 +122,16 @@ export function parseV2_0_X(context: Context<OpenAPIV2.Document>): void {
           ...operationArgs.operation,
           ...finalPathItem.delete,
           parameters,
+          requestBody,
         },
       });
     }
 
     if (finalPathItem.get) {
-      const parameters = mergeParametersObjects({
-        source: parametersArrayToObject({
-          context,
-          operation: finalPathItem.get,
-          parameters: finalPathItem.get.parameters,
-        }),
-        target: operationArgs.operation.parameters,
+      const { parameters, requestBody } = mergeOperationParameters({
+        context,
+        operation: finalPathItem.get,
+        pathParameters,
       });
       parsePathOperation({
         ...operationArgs,
@@ -146,18 +140,16 @@ export function parseV2_0_X(context: Context<OpenAPIV2.Document>): void {
           ...operationArgs.operation,
           ...finalPathItem.get,
           parameters,
+          requestBody,
         },
       });
     }
 
     if (finalPathItem.head) {
-      const parameters = mergeParametersObjects({
-        source: parametersArrayToObject({
-          context,
-          operation: finalPathItem.head,
-          parameters: finalPathItem.head.parameters,
-        }),
-        target: operationArgs.operation.parameters,
+      const { parameters, requestBody } = mergeOperationParameters({
+        context,
+        operation: finalPathItem.head,
+        pathParameters,
       });
       parsePathOperation({
         ...operationArgs,
@@ -166,18 +158,16 @@ export function parseV2_0_X(context: Context<OpenAPIV2.Document>): void {
           ...operationArgs.operation,
           ...finalPathItem.head,
           parameters,
+          requestBody,
         },
       });
     }
 
     if (finalPathItem.options) {
-      const parameters = mergeParametersObjects({
-        source: parametersArrayToObject({
-          context,
-          operation: finalPathItem.options,
-          parameters: finalPathItem.options.parameters,
-        }),
-        target: operationArgs.operation.parameters,
+      const { parameters, requestBody } = mergeOperationParameters({
+        context,
+        operation: finalPathItem.options,
+        pathParameters,
       });
       parsePathOperation({
         ...operationArgs,
@@ -186,18 +176,16 @@ export function parseV2_0_X(context: Context<OpenAPIV2.Document>): void {
           ...operationArgs.operation,
           ...finalPathItem.options,
           parameters,
+          requestBody,
         },
       });
     }
 
     if (finalPathItem.patch) {
-      const parameters = mergeParametersObjects({
-        source: parametersArrayToObject({
-          context,
-          operation: finalPathItem.patch,
-          parameters: finalPathItem.patch.parameters,
-        }),
-        target: operationArgs.operation.parameters,
+      const { parameters, requestBody } = mergeOperationParameters({
+        context,
+        operation: finalPathItem.patch,
+        pathParameters,
       });
       parsePathOperation({
         ...operationArgs,
@@ -206,18 +194,16 @@ export function parseV2_0_X(context: Context<OpenAPIV2.Document>): void {
           ...operationArgs.operation,
           ...finalPathItem.patch,
           parameters,
+          requestBody,
         },
       });
     }
 
     if (finalPathItem.post) {
-      const parameters = mergeParametersObjects({
-        source: parametersArrayToObject({
-          context,
-          operation: finalPathItem.post,
-          parameters: finalPathItem.post.parameters,
-        }),
-        target: operationArgs.operation.parameters,
+      const { parameters, requestBody } = mergeOperationParameters({
+        context,
+        operation: finalPathItem.post,
+        pathParameters,
       });
       parsePathOperation({
         ...operationArgs,
@@ -226,18 +212,16 @@ export function parseV2_0_X(context: Context<OpenAPIV2.Document>): void {
           ...operationArgs.operation,
           ...finalPathItem.post,
           parameters,
+          requestBody,
         },
       });
     }
 
     if (finalPathItem.put) {
-      const parameters = mergeParametersObjects({
-        source: parametersArrayToObject({
-          context,
-          operation: finalPathItem.put,
-          parameters: finalPathItem.put.parameters,
-        }),
-        target: operationArgs.operation.parameters,
+      const { parameters, requestBody } = mergeOperationParameters({
+        context,
+        operation: finalPathItem.put,
+        pathParameters,
       });
       parsePathOperation({
         ...operationArgs,
@@ -246,6 +230,7 @@ export function parseV2_0_X(context: Context<OpenAPIV2.Document>): void {
           ...operationArgs.operation,
           ...finalPathItem.put,
           parameters,
+          requestBody,
         },
       });
     }
